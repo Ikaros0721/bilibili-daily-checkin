@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>B站每日任务自动完成</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 360px;
+      font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+      color: #1f2329;
+      background: #f7f8fa;
+      padding: 16px;
+    }
+    h1 { font-size: 16px; color: #fb7299; margin-bottom: 4px; }
+    .sub { font-size: 11px; color: #9499a0; margin-bottom: 14px; }
+    .card {
+      background: #fff; border-radius: 10px; padding: 12px;
+      margin-bottom: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.06);
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; margin: 9px 0; font-size: 13px; }
+    .row label { cursor: pointer; user-select: none; }
+    .switch { display: inline-block; position: relative; width: 38px; height: 20px; cursor: pointer; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; background: #c9cdd4; border-radius: 20px;
+      transition: .2s; cursor: pointer;
+    }
+    .slider::before {
+      content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px;
+      background: #fff; border-radius: 50%; transition: .2s;
+    }
+    input:checked + .slider { background: #fb7299; }
+    input:checked + .slider::before { transform: translateX(18px); }
+    select, textarea {
+      border: 1px solid #e3e5e7; border-radius: 6px; padding: 6px 8px;
+      font-size: 12px; background: #fff; color: #1f2329;
+    }
+    select { cursor: pointer; }
+    textarea { width: 100%; height: 64px; resize: vertical; line-height: 1.5; word-break: break-all; }
+    .section-title { font-size: 12px; color: #9499a0; margin-bottom: 6px; font-weight: 600; }
+    .mode-card {
+      display: block; border: 2px solid #e3e5e7; border-radius: 8px; padding: 10px 12px;
+      margin-bottom: 8px; cursor: pointer; transition: .15s; background: #fff;
+    }
+    .mode-card:hover { border-color: #fb7299; }
+    .mode-card.active { border-color: #fb7299; background: #fff5f8; }
+    .mode-card .mc-head { display: flex; align-items: center; font-size: 13px; font-weight: 600; color: #1f2329; }
+    .mode-card .mc-dot {
+      width: 14px; height: 14px; border: 2px solid #c9cdd4; border-radius: 50%;
+      margin-right: 8px; flex: none; position: relative;
+    }
+    .mode-card.active .mc-dot { border-color: #fb7299; }
+    .mode-card.active .mc-dot::after {
+      content: ''; position: absolute; inset: 2px; background: #fb7299; border-radius: 50%;
+    }
+    .mode-card .mc-tag {
+      font-size: 10px; font-weight: 400; color: #fff; background: #fb7299;
+      border-radius: 4px; padding: 1px 5px; margin-left: auto;
+    }
+    .mode-card .mc-desc { font-size: 11px; color: #61666d; line-height: 1.6; margin-top: 6px; padding-left: 22px; }
+    .mode-card .mc-desc b { color: #fb7299; }
+    button {
+      width: 100%; padding: 10px; border: none; border-radius: 8px;
+      background: #fb7299; color: #fff; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: .2s;
+    }
+    button:hover { background: #fc8bab; }
+    button:disabled { background: #e3e5e7; color: #9499a0; cursor: not-allowed; }
+    .btn-secondary { background: #eef0f3; color: #1f2329; margin-top: 8px; }
+    .btn-secondary:hover { background: #e3e5e7; }
+    .btn-row { display: flex; gap: 8px; margin-top: 8px; }
+    .btn-row button { margin-top: 0; }
+    .status { font-size: 12px; line-height: 1.7; }
+    .status .ok { color: #2bb673; }
+    .status .bad { color: #f04646; }
+    .log { font-size: 11px; color: #61666d; max-height: 130px; overflow-y: auto; line-height: 1.6; }
+    .log div { padding: 3px 0; border-bottom: 1px dashed #f0f1f3; }
+    .tip { font-size: 11px; color: #9499a0; line-height: 1.6; margin-top: 8px; }
+    .hint { font-size: 11px; color: #ff9b2f; margin-top: 6px; line-height: 1.6; }
+    .coin-balance-line { font-size: 11px; color: #222; margin-top: -2px; margin-bottom: 4px; }
+    .account-badge {
+      display: inline-block; background: #fff0f4; color: #fb7299; border-radius: 4px;
+      padding: 2px 8px; font-size: 12px; margin-bottom: 8px;
+    }
+    .cookie-health {
+      border-radius: 6px; padding: 7px 9px; font-size: 12px; line-height: 1.5; margin-bottom: 8px;
+    }
+    .cookie-health.ok { background: #eaf7f0; color: #2bb673; border: 1px solid #bfe8d2; }
+    .cookie-health.expired { background: #fff0f0; color: #f04646; border: 1px solid #ffd0d0; }
+    .cookie-health.unknown { background: #f5f6f7; color: #9499a0; border: 1px solid #e3e5e7; }
+    .exp-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+    .exp-num { font-size: 24px; font-weight: 600; color: #fb7299; }
+    .exp-lv { font-size: 12px; color: #61666d; }
+    .exp-gain { font-size: 12px; margin-left: auto; }
+    .exp-bar { height: 6px; background: #eef0f3; border-radius: 3px; overflow: hidden; margin: 6px 0 4px; }
+    .exp-bar > i { display: block; height: 100%; background: #fb7299; border-radius: 3px; }
+    .exp-meta { font-size: 11px; color: #9499a0; }
+    .exp-list { margin-top: 8px; font-size: 11px; color: #61666d; max-height: 96px; overflow-y: auto; }
+    .exp-list div { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #f0f1f3; }
+    .exp-list .up { color: #2bb673; }
+    .exp-list .down { color: #f04646; }
+    .mini-btn {
+      width: auto; padding: 5px 12px; font-size: 11px; font-weight: 400;
+      background: #eef0f3; color: #1f2329; margin-top: 8px;
+    }
+    .mini-btn:hover { background: #e3e5e7; }
+    .exp-total {
+      background: #fff8f0; border: 1px solid #ffe0bd; border-radius: 8px;
+      padding: 10px; margin-top: 10px; font-size: 12px; line-height: 1.6;
+    }
+    .exp-total .big { font-size: 20px; font-weight: 700; color: #ff9b2f; }
+    .exp-total .lbl { color: #9499a0; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <h1>B站每日任务自动完成</h1>
+  <div class="sub">指定账号后台签到 · 经验值每日追踪</div>
+
+  <div class="card">
+    <div class="section-title">⓪ 签到时的浏览器页面（选一种）</div>
+    <div class="mode-card" id="modeTab" data-mode="tab">
+      <div class="mc-head"><span class="mc-dot"></span>后台标签模式<span class="mc-tag">默认·最稳</span></div>
+      <div class="mc-desc">开一个<b>不激活</b>的后台标签完成签到，约 10 秒后自动关闭，不抢你当前页面。<br>优点：Cookie 只在专属标签里生效，和你正常浏览<b>完全隔离、不会串号</b>。<br>缺点：标签栏会短暂闪现一下。</div>
+    </div>
+    <div class="mode-card" id="modeSilent" data-mode="silent">
+      <div class="mc-head"><span class="mc-dot"></span>真·无标签页模式<span class="mc-tag">最静默</span></div>
+      <div class="mc-desc">完全不开标签页，在浏览器后台直接发请求，<b>标签栏绝不出现</b>。<br>优点：最安静，看不到任何签到页面。<br>缺点：与浏览共用网络环境，理论上<b>有极小串号风险</b>（已按 tabId 限定降低）；个别浏览器不支持时会自动回退到后台标签模式。</div>
+    </div>
+    <div id="modeMsg" class="status" style="margin-top:2px;"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">① 签到账号（手动粘贴 Cookie）</div>
+    <div id="accountBadge" class="account-badge">未配置账号</div>
+    <div id="cookieHealth" class="cookie-health" style="display:none;"></div>
+    <textarea id="cookieInput" placeholder="粘贴完整 Cookie 串，例如：&#10;SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx; ..."></textarea>
+    <div class="btn-row">
+      <button id="testCookie">验证并保存</button>
+      <button id="clearCookie" class="btn-secondary">清除</button>
+    </div>
+    <div class="btn-row">
+      <button id="checkCookie" class="mini-btn" style="flex:1;margin-top:0;">检查 Cookie 是否有效</button>
+    </div>
+    <div id="cookieMsg" class="status" style="margin-top:6px;"></div>
+    <div class="hint">Cookie 只保存在本机扩展里，不会上传到任何地方。过期时重新获取粘贴一次即可；打开本弹窗会自动检查一次是否有效。</div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">② 签到任务设置</div>
+    <div class="row">
+      <label for="enabled"><b>自动签到（每天一次）</b></label>
+      <label class="switch"><input type="checkbox" id="enabled"><span class="slider"></span></label>
+    </div>
+    <div class="row">
+      <label for="watch">观看视频</label>
+      <label class="switch"><input type="checkbox" id="watch"><span class="slider"></span></label>
+    </div>
+    <div class="row">
+      <label for="share">分享视频</label>
+      <label class="switch"><input type="checkbox" id="share"><span class="slider"></span></label>
+    </div>
+    <div class="row">
+      <label for="coin">每日投币</label>
+      <label class="switch"><input type="checkbox" id="coin"><span class="slider"></span></label>
+    </div>
+    <div class="row">
+      <label for="vipExp">大会员领经验（+10）</label>
+      <label class="switch"><input type="checkbox" id="vipExp"><span class="slider"></span></label>
+    </div>
+    <div class="row" id="watchSourceRow">
+      <label>观看/分享来源</label>
+      <select id="watchSource">
+        <option value="fav" selected>收藏夹优先</option>
+        <option value="popular">热门视频优先</option>
+      </select>
+    </div>
+    <div class="row" id="coinSourceRow">
+      <label>投币视频来源</label>
+      <select id="coinSource">
+        <option value="fav" selected>收藏夹优先</option>
+        <option value="popular">热门视频优先</option>
+      </select>
+    </div>
+    <div class="hint">收藏夹视频投满 2 币或失效较多时，可改选「热门视频优先」，从每日热门里取新视频。</div>
+    <div style="border-top:1px dashed #e3e5e7;margin:8px 0;"></div>
+    <div class="row">
+      <label for="notify">签到完成/异常通知</label>
+      <label class="switch"><input type="checkbox" id="notify"><span class="slider"></span></label>
+    </div>
+    <div class="row" id="coinCountRow">
+      <label>每天投币数量</label>
+      <select id="coinsPerDay">
+        <option value="1">1 枚</option>
+        <option value="2">2 枚</option>
+        <option value="3">3 枚</option>
+        <option value="4">4 枚</option>
+        <option value="5" selected>5 枚（经验最大）</option>
+      </select>
+    </div>
+    <div id="coinBalanceLine" class="coin-balance-line">账号剩余硬币：签到后自动显示</div>
+    <div class="hint">投币会真实消耗硬币且不可退还，请按需设置。</div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">③ 今日状态</div>
+    <div class="status" id="status">读取中…</div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">④ 经验值（每日更新）</div>
+    <div id="expBox" class="exp-meta">暂无记录，签到后自动记录</div>
+    <div id="expTotalBox" class="exp-total" style="display:none;"></div>
+    <button id="refreshExp" class="mini-btn">刷新经验值</button>
+  </div>
+
+  <button id="runNow">立即签到一次</button>
+
+  <div class="card" style="margin-top:12px;">
+    <div class="section-title">最近记录</div>
+    <div class="log" id="log">暂无记录</div>
+  </div>
+
+  <div class="tip">获取 Cookie：在已登录目标账号的浏览器里打开 bilibili.com → F12 → 网络(Network) → 刷新 → 点任意 api.bilibili.com 请求 → 标头 → 请求标头里复制 Cookie 的整行值。详见「使用说明.md」。</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

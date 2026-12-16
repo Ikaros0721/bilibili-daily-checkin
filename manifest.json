@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "B站每日任务自动完成",
+  "version": "1.0.0",
+  "description": "打开浏览器时自动完成后台签到：观看、投币、大会员领经验。使用用户提供的 Cookie 指定账号，含每日经验值记录、对比与使用以来累计增长。",
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "alarms",
+    "notifications",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "*://*.bilibili.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "icon.png",
+    "default_title": "B站每日任务自动完成"
+  },
+  "icons": {
+    "48": "icon.png"
+  }
+}
