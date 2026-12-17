@@ -18,6 +18,21 @@ const EXP_REWARD_URL = 'https://api.bilibili.com/x/member/web/exp/reward'; // �
 let silentUnsupported = false; // 当前浏览器若不支持“给自身请求注入Cookie”，记住并回退到标签模式
 let silentFallbackNotified = ''; // 每个账号只提醒一次已回退
 
+/* 注入到 api.bilibili.com 请求的头。
+ * cookie = 用户粘贴的目标账号 Cookie；
+ * origin/referer = B站 POST 接口(heartbeat/share/add/coin/add)的风控校验必需。
+ * 在标签模式下请求来自 bilibili 页面，浏览器会自动带这两个头；但静默模式在
+ * service worker(tabId -1)里发请求，没有页面来源，JS 又禁止手动设置 Referer/Origin
+ * (forbidden header)，所以必须靠 DNR 的 modifyHeaders 在网络层补上，否则 POST
+ * 接口会返回 HTML 风控页，导致 res.json() 抛 "Unexpected token '<'"。 */
+function biliInjectHeaders(cookieValue) {
+  return [
+    { header: 'cookie', operation: 'set', value: cookieValue },
+    { header: 'origin', operation: 'set', value: 'https://www.bilibili.com' },
+    { header: 'referer', operation: 'set', value: 'https://www.bilibili.com/' },
+  ];
+}
+
 const DEFAULT_CONFIG = {
   enabled: true,
   watch: true,
@@ -636,7 +651,7 @@ async function probeSilent(cookieValue) {
         priority: 1,
         action: {
           type: 'modifyHeaders',
-          requestHeaders: [{ header: 'cookie', operation: 'set', value: cookieValue }],
+          requestHeaders: biliInjectHeaders(cookieValue),
         },
         condition: {
           urlFilter: '||api.bilibili.com/',
@@ -672,7 +687,7 @@ async function withInjectedCookieSilent(cookieValue, func, args = []) {
         priority: 1,
         action: {
           type: 'modifyHeaders',
-          requestHeaders: [{ header: 'cookie', operation: 'set', value: cookieValue }],
+          requestHeaders: biliInjectHeaders(cookieValue),
         },
         condition: {
           urlFilter: '||api.bilibili.com/',
@@ -707,7 +722,7 @@ async function withInjectedCookieTab(cookieValue, func, args = []) {
         priority: 1,
         action: {
           type: 'modifyHeaders',
-          requestHeaders: [{ header: 'cookie', operation: 'set', value: cookieValue }],
+          requestHeaders: biliInjectHeaders(cookieValue),
         },
         condition: {
           urlFilter: '||api.bilibili.com/',
@@ -1062,9 +1077,20 @@ async function pageTasks({ config, csrf, buvid3, coinCounts, coinDay, coinUsedTo
     }
   }
 
+  // 解析响应：B站风控拦截时返回 HTML 页面（<!DOCTYPE...），直接 res.json() 会报
+  // "Unexpected token '<'"，看不出真实原因。这里先识别并给出明确提示。
+  async function parseBiliJson(res) {
+    const ct = (res.headers && res.headers.get) ? (res.headers.get('content-type') || '') : '';
+    if (!/json/i.test(ct)) {
+      const text = await res.text();
+      throw new Error(`接口返回非JSON（HTTP ${res.status}，可能触发风控或缺少来源头）：${text.slice(0, 60).replace(/\s+/g, ' ')}`);
+    }
+    return await res.json();
+  }
+
   async function getJson(url) {
     const res = await fetch(url, { credentials: 'omit' });
-    return await res.json();
+    return await parseBiliJson(res);
   }
 
   async function postForm(url, params) {
@@ -1076,7 +1102,7 @@ async function pageTasks({ config, csrf, buvid3, coinCounts, coinDay, coinUsedTo
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
     });
-    return await res.json();
+    return await parseBiliJson(res);
   }
 
   function check(j) {
